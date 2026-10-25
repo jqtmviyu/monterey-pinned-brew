@@ -179,6 +179,11 @@ class Livecheck
   delegate arch: :@package_or_resource
   private :version, :arch
 
+  sig { returns(T.nilable(String)) }
+  def os
+    @package_or_resource.os if @package_or_resource.is_a?(Cask::Cask)
+  end
+
   # Returns a `Hash` of all instance variable values.
   # @return [Hash]
   sig { returns(T::Hash[String, T.untyped]) }

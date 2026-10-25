@@ -56,6 +56,21 @@ RSpec.describe Homebrew::Livecheck do
     RUBY
   end
 
+  describe "Cask OS interpolation" do
+    it "exposes the Cask OS to its livecheck block" do
+      cask = Cask::CaskLoader.load(+<<-RUBY)
+        cask "test-os-livecheck" do
+          os macos: "darwin", linux: "linux"
+          livecheck do
+            url "https://example.com/\#{os}"
+          end
+        end
+      RUBY
+
+      expect(cask.livecheck.url).to eq("https://example.com/darwin")
+    end
+  end
+
   describe "::resolve_livecheck_reference" do
     context "when a formula/cask has a livecheck block without formula/cask methods" do
       it "returns [nil, []]" do
