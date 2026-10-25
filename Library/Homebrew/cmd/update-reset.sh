@@ -52,8 +52,23 @@ homebrew-update-reset() {
 
   if [[ -z "${REPOS[*]}" ]]
   then
-    REPOS+=("${HOMEBREW_REPOSITORY}" "${HOMEBREW_LIBRARY}"/Taps/*/*)
+    odie "Specify a tap to reset; Homebrew and homebrew/core are protected."
   fi
+
+  local brew_repository
+  local core_repository
+  brew_repository="$(git -C "${HOMEBREW_REPOSITORY}" rev-parse --show-toplevel 2>/dev/null)"
+  core_repository="$(git -C "${HOMEBREW_CORE_REPOSITORY}" rev-parse --show-toplevel 2>/dev/null)"
+  for DIR in "${REPOS[@]}"
+  do
+    local repository_root
+    repository_root="$(git -C "${DIR}" rev-parse --show-toplevel 2>/dev/null)"
+    if [[ "${repository_root}" == "${brew_repository}" ||
+          ( -n "${core_repository}" && "${repository_root}" == "${core_repository}" ) ]]
+    then
+      odie "Refusing to reset protected repository ${repository_root}."
+    fi
+  done
 
   for DIR in "${REPOS[@]}"
   do

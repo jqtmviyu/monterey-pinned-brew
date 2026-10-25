@@ -488,6 +488,7 @@ class Tap
 
     begin
       safe_system "git", *args
+      after_clone
 
       if verify && !Homebrew::EnvConfig.developer? && !Readall.valid_tap?(self, aliases: true)
         raise "Cannot tap #{name}: invalid syntax in tap!"
@@ -545,6 +546,10 @@ class Tap
         git remote set-url origin git@github.com:#{full_name}.git
     EOS
   end
+
+  # Specialized taps can pin their checkout before metadata is generated.
+  def after_clone; end
+  private :after_clone
 
   def link_completions_and_manpages
     require "utils/link"
@@ -1185,6 +1190,8 @@ end
 
 # A specialized {Tap} class for the core formulae.
 class CoreTap < AbstractCoreTap
+  PINNED_REVISION = "da66cc32aaabe1cc8b28065e55707fb3fe3195fd"
+
   sig { void }
   def initialize
     super "Homebrew", "core"
@@ -1194,7 +1201,8 @@ class CoreTap < AbstractCoreTap
   def ensure_installed!
     return if ENV["HOMEBREW_TESTS"]
 
-    super
+    assert_pinned_revision! if installed?
+    super unless installed?
   end
 
   sig { returns(T.nilable(String)) }
@@ -1209,9 +1217,12 @@ class CoreTap < AbstractCoreTap
               custom_remote: false, verify: false, force: false)
     remote = Homebrew::EnvConfig.core_git_remote # set by HOMEBREW_CORE_GIT_REMOTE
     requested_remote = clone_target || remote
-
-    # The remote will changed again on `brew update` since remotes for homebrew/core are mismatched
     raise TapCoreRemoteMismatchError.new(name, remote, requested_remote) if requested_remote != remote
+
+    if installed?
+      assert_pinned_revision!
+      return
+    end
 
     if remote != default_remote
       $stderr.puts "HOMEBREW_CORE_GIT_REMOTE set: using #{remote} as the Homebrew/homebrew-core Git remote."
@@ -1219,6 +1230,24 @@ class CoreTap < AbstractCoreTap
 
     super(quiet:, clone_target: remote, custom_remote:, force:)
   end
+
+  def after_clone
+    path.cd do
+      safe_system "git", "fetch", "--quiet", "origin", PINNED_REVISION
+      safe_system "git", "checkout", "--detach", PINNED_REVISION
+    end
+    clear_cache
+    Tap.clear_cache
+  end
+  private :after_clone
+
+  def assert_pinned_revision!
+    revision = git_head
+    return if revision == PINNED_REVISION
+
+    raise "homebrew/core must be pinned to #{PINNED_REVISION}, but is at #{revision || "an unknown revision"}."
+  end
+  private :assert_pinned_revision!
 
   sig { params(manual: T::Boolean).void }
   def uninstall(manual: false)

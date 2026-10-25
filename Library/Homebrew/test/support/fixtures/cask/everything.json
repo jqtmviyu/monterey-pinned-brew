@@ -88,6 +88,9 @@
   "container": {
     "type": "naked"
   },
+  "rename": [
+
+  ],
   "auto_updates": true,
   "deprecated": false,
   "deprecation_date": null,

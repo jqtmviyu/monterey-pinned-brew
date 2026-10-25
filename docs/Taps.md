@@ -20,15 +20,29 @@ but the command isn't limited to any one location.
   `https://github.com/<user>/homebrew-<repo>` into `$(brew --repository)/Library/Taps`.
   After that, `brew` will be able to work with those formulae as if they were in Homebrew's
   [homebrew/core](https://github.com/Homebrew/homebrew-core) canonical repository.
-  You can install and uninstall them with `brew [un]install`, and the formulae are
-  automatically updated when you run `brew update`. (See below for details
-  about how `brew tap` handles the names of repositories.)
+  You can install and uninstall them with `brew [un]install`. In this build,
+  `brew update` only updates `homebrew/cask`; Formulae taps remain at their
+  current revisions. (See below for details about how `brew tap` handles the
+  names of repositories.)
+
+* Following the latest Cask tap does not make every Cask installable. This
+  build supports `preflight_steps`, `postflight_steps`, their uninstall
+  counterparts, and `generate_completions_from_executable` for Bash, Zsh, Fish,
+  and PowerShell. Cask steps and completion generators require macOS sandbox
+  support; `network_access: true` on any `run` step enables network access for
+  the whole install-step block. Relative paths cannot escape their declared
+  base, and writes through existing symlinks are refused. Absolute paths remain
+  explicit Cask operations. Steps that require `sudo`, Formula-only actions,
+  and Formula-based path tokens fail with a clear error. Steps are sequential,
+  not transactional, so earlier effects may remain if a later step fails.
+  Definitions may also use newer Ruby syntax or require a newer macOS,
+  independently of Homebrew.
 
 * `brew tap <user>/<repo> <URL>` makes a clone of the repository at _URL_.
   Unlike the one-argument version, _URL_ is not assumed to be GitHub, and it
   doesn't have to be HTTP. Any location and any protocol that Git can handle is
-  fine, although non-GitHub taps require running `brew tap --force-auto-update <user>/<repo>`
-  to enable automatic updating.
+  fine. `brew update` does not update third-party taps in this build; update
+  those repositories separately when needed.
 
 * `brew tap --repair` migrates tapped formulae from a symlink-based to
   directory-based structure. (This should only need to be run once.)

@@ -109,16 +109,16 @@ module Homebrew
 
           raise TapUnavailableError, "#{tap_match[:user]}/#{tap_match[:repo]}"
         elsif cask || core_cask_path?(path)
-          if !CoreCaskTap.instance.installed? && Homebrew::API::Cask.all_casks.key?(name)
+          if !Homebrew::EnvConfig.no_install_from_api? && !CoreCaskTap.instance.installed? &&
+             Homebrew::API::Cask.all_casks.key?(name)
             command = "brew tap --force #{CoreCaskTap.instance.name}"
             action = "tap #{CoreCaskTap.instance.name}"
           else
             command = "brew create --cask --set-name #{name} $URL"
             action = "create a new cask"
           end
-        elsif core_formula_path?(path) &&
-              !CoreTap.instance.installed? &&
-              Homebrew::API::Formula.all_formulae.key?(name)
+        elsif core_formula_path?(path) && !Homebrew::EnvConfig.no_install_from_api? &&
+              !CoreTap.instance.installed? && Homebrew::API::Formula.all_formulae.key?(name)
           command = "brew tap --force #{CoreTap.instance.name}"
           action = "tap #{CoreTap.instance.name}"
         else

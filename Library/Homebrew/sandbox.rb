@@ -253,6 +253,38 @@ class Sandbox
     end
   end
 
+  sig {
+    params(
+      env:          T::Hash[String, T.nilable(String)],
+      args:         T.any(String, Pathname),
+      print_stderr: T::Boolean,
+    ).returns(String)
+  }
+  def popen_read(env, *args, print_stderr: false)
+    Dir.mktmpdir("homebrew-sandbox", HOMEBREW_TEMP) do |tmpdir|
+      seatbelt = File.new(File.join(tmpdir, "homebrew.sb"), "wx")
+      seatbelt.write(@profile.dump)
+      seatbelt.close
+
+      environment = ENV.to_hash.reject { |key, _| ENV.sensitive?(key) }
+      env.each do |key, value|
+        value.nil? ? environment.delete(key) : environment[key] = value
+      end
+      home = Pathname(tmpdir)/"home"
+      home.mkpath
+      environment["HOME"] = home.to_s
+      environment.delete("HOMEBREW_PATH")
+      environment["PATH"] = PATH.new(ORIGINAL_PATHS).to_s
+      environment["TMPDIR"] = HOMEBREW_TEMP.to_s
+      environment["TEMP"] = HOMEBREW_TEMP.to_s
+      environment["TMP"] = HOMEBREW_TEMP.to_s
+
+      options = { unsetenv_others: true }
+      options[:err] = :err if print_stderr || ENV["HOMEBREW_STDERR"]
+      Utils.safe_popen_read(environment, SANDBOX_EXEC, "-f", seatbelt.path, *args, **options)
+    end
+  end
+
   # @api private
   sig { params(path: T.any(String, Pathname), type: Symbol).returns(String) }
   def path_filter(path, type)
@@ -278,6 +310,7 @@ class Sandbox
     path.exist? ? path.realpath : expand_realpath(path.parent)/path.basename
   end
 
+  # 表示 Seatbelt profile 中的一条允许或拒绝规则。
   class SandboxRule
     sig { returns(T::Boolean) }
     attr_reader :allow

@@ -299,6 +299,8 @@ class FormulaInstaller
       raise CannotInstallFormulaError, "--force-bottle passed but #{formula.full_name} has no bottle!"
     end
 
+    check_bottle_only_install(nil) if bottle_only_install?
+
     if Homebrew.default_prefix? &&
        !build_from_source? && !build_bottle? && !formula.head? && formula.tap&.core_tap? &&
        # Integration tests override homebrew-core locations
@@ -446,10 +448,12 @@ class FormulaInstaller
 
     raise UnbottledError, [formula] if !pour_bottle? && !DevelopmentTools.installed?
 
-    unless ignore_deps?
+    if ignore_deps?
+      check_bottle_only_install([])
+    else
       deps = compute_dependencies(use_cache: false)
-      if ((pour_bottle? && !DevelopmentTools.installed?) || build_bottle?) &&
-         (unbottled = unbottled_dependencies(deps)).presence
+      check_bottle_only_install(deps)
+      if build_bottle? && (unbottled = unbottled_dependencies(deps)).presence
         # Check that each dependency in deps has a bottle available, terminating
         # abnormally with a UnbottledError if one or more don't.
         raise UnbottledError, unbottled
@@ -578,10 +582,10 @@ on_request: installed_on_request?, options:)
 
   sig { params(deps: T::Array[[Dependency, Options]]).returns(T::Array[Formula]) }
   def unbottled_dependencies(deps)
-    deps.map { |(dep, _options)| dep.to_formula }.reject do |dep_f|
-      next false unless dep_f.pour_bottle?
-
-      dep_f.bottled?
+    deps.filter_map do |dep, inherited_options|
+      dep_formula = dep.to_formula
+      build = effective_build_options_for(dep_formula, inherited_options)
+      dep_formula unless install_bottle_for?(dep_formula, build)
     end
   end
 
@@ -1575,6 +1579,42 @@ on_request: installed_on_request?, options:)
   end
 
   private
+
+  sig { returns(T::Boolean) }
+  def bottle_only_install?
+    force_bottle? || ENV["HOMEBREW_TESTS"].nil?
+  end
+
+  sig { params(deps: T.nilable(T::Array[[Dependency, Options]])).void }
+  def check_bottle_only_install(deps)
+    return unless bottle_only_install?
+
+    source_build_flag = if build_from_source?
+      "--build-from-source"
+    elsif build_bottle?
+      "--build-bottle"
+    end
+    if source_build_flag
+      raise CannotInstallFormulaError,
+            "#{source_build_flag} conflicts with bottle-only installation of #{formula.full_name}"
+    end
+
+    raise UnbottledError, [formula] unless pour_bottle?
+    return if ignore_deps?
+
+    deps ||= compute_dependencies
+    source_build_dependency = deps.filter_map do |dep, _options|
+      dep_formula = dep.to_formula
+      dep_formula.full_name if @build_from_source_formulae.include?(dep_formula.full_name)
+    end.first
+    if source_build_dependency
+      raise CannotInstallFormulaError,
+            "--build-from-source conflicts with bottle-only installation of #{source_build_dependency}"
+    end
+
+    unbottled = unbottled_dependencies(deps)
+    raise UnbottledError, unbottled if unbottled.present?
+  end
 
   sig { void }
   def lock

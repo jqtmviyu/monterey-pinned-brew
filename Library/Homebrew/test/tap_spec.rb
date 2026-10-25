@@ -395,6 +395,8 @@ RSpec.describe Tap do
     setup_completion link: true
 
     tap = described_class.fetch("Homebrew", "bar")
+    expect(tap).to receive(:after_clone).ordered.and_call_original
+    expect(tap).to receive(:formula_names).at_least(:once).ordered.and_call_original
 
     tap.install clone_target: homebrew_foo_tap.path/".git"
 
@@ -746,6 +748,21 @@ RSpec.describe Tap do
 
     specify "forbidden operations" do
       expect { core_tap.uninstall }.to raise_error(RuntimeError)
+    end
+
+    it "rejects an installed core tap at a different revision" do
+      ENV.delete("HOMEBREW_TESTS")
+      allow(core_tap).to receive_messages(installed?: true, git_head: "different-revision")
+
+      expect { core_tap.ensure_installed! }
+        .to raise_error(RuntimeError, %r{homebrew/core must be pinned to #{CoreTap::PINNED_REVISION}}o)
+    end
+
+    it "accepts the pinned core revision" do
+      ENV.delete("HOMEBREW_TESTS")
+      allow(core_tap).to receive_messages(installed?: true, git_head: CoreTap::PINNED_REVISION)
+
+      expect { core_tap.ensure_installed! }.not_to raise_error
     end
 
     specify "files" do

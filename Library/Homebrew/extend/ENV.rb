@@ -7,6 +7,7 @@ require "extend/ENV/shared"
 require "extend/ENV/std"
 require "extend/ENV/super"
 
+# 在启动时选择并激活 Homebrew 环境实现。
 module Kernel
   sig { params(env: T.nilable(String)).returns(T::Boolean) }
   def superenv?(env)
@@ -27,6 +28,7 @@ end
 #   class ENV; end
 # <!-- vale on -->
 
+# 让 ENV 使用当前选定的环境实现。
 module EnvActivation
   sig { params(env: T.nilable(String)).void }
   def activate_extensions!(env: nil)
@@ -65,7 +67,7 @@ module EnvActivation
 
   sig { params(key: T.any(String, Symbol)).returns(T::Boolean) }
   def sensitive?(key)
-    key.match?(/(cookie|key|token|password|passphrase)/i)
+    key.match?(/(cookie|key|token|password|passphrase|secret|credential|auth)/i)
   end
 
   sig { returns(T::Hash[String, String]) }

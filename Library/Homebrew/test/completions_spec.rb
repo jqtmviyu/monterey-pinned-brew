@@ -196,13 +196,11 @@ RSpec.describe Homebrew::Completions do
 
       it "returns an array of options for a shell command" do
         expected_options = {
-          "--auto-update" => "Run on auto-updates (e.g. before `brew install`). Skips some slower steps.",
-          "--debug"       => "Display a trace of all shell commands as they are executed.",
-          "--force"       => "Always do a slower, full update check (even if unnecessary).",
-          "--help"        => "Show this message.",
-          "--merge"       => "Use `git merge` to apply updates (rather than `git rebase`).",
-          "--quiet"       => "Make some output more quiet.",
-          "--verbose"     => "Print the directories checked and `git` operations performed.",
+          "--debug"   => "Display a trace of all shell commands as they are executed.",
+          "--force"   => "Accepted as a no-op; updates remain limited to Cask.",
+          "--help"    => "Show this message.",
+          "--quiet"   => "Make some output more quiet.",
+          "--verbose" => "Print the directories checked and `git` operations performed.",
         }
         expect(described_class.command_options("update")).to eq expected_options
       end
@@ -278,11 +276,9 @@ RSpec.describe Homebrew::Completions do
             case "${cur}" in
               -*)
                 __brewcomp "
-                --auto-update
                 --debug
                 --force
                 --help
-                --merge
                 --quiet
                 --verbose
                 "
@@ -343,11 +339,9 @@ RSpec.describe Homebrew::Completions do
           # brew update
           _brew_update() {
             _arguments \\
-              '--auto-update[Run on auto-updates (e.g. before `brew install`). Skips some slower steps]' \\
               '--debug[Display a trace of all shell commands as they are executed]' \\
-              '--force[Always do a slower, full update check (even if unnecessary)]' \\
+              '--force[Accepted as a no-op; updates remain limited to Cask]' \\
               '--help[Show this message]' \\
-              '--merge[Use `git merge` to apply updates (rather than `git rebase`)]' \\
               '--quiet[Make some output more quiet]' \\
               '--verbose[Print the directories checked and `git` operations performed]'
           }
@@ -373,7 +367,7 @@ RSpec.describe Homebrew::Completions do
         expect(file).to match(/^__brew_internal_commands\(\) {$/)
         expect(file).to match(/^    'install:Install a formula or cask'$/)
         expect(file).to match(/^    'missing:Check the given formula kegs for missing dependencies'$/)
-        expect(file).to match(/^    'update:Fetch the newest version of Homebrew and all formulae from GitHub .*'$/)
+        expect(file).to match(%r{^    'update:Update only the `homebrew/cask` tap from its upstream Git repository'$})
         expect(file).to match(/^_brew_install\(\) {$/)
         expect(file).to match(/^_brew_missing\(\) {$/)
         expect(file).to match(/^_brew_update\(\) {$/)
@@ -402,12 +396,10 @@ RSpec.describe Homebrew::Completions do
       it "returns appropriate completion for a shell command" do
         completion = described_class.generate_fish_subcommand_completion("update")
         expect(completion).to eq <<~COMPLETION
-          __fish_brew_complete_cmd 'update' 'Fetch the newest version of Homebrew and all formulae from GitHub using `git`(1) and perform any necessary migrations'
-          __fish_brew_complete_arg 'update' -l auto-update -d 'Run on auto-updates (e.g. before `brew install`). Skips some slower steps'
+          __fish_brew_complete_cmd 'update' 'Update only the `homebrew/cask` tap from its upstream Git repository'
           __fish_brew_complete_arg 'update' -l debug -d 'Display a trace of all shell commands as they are executed'
-          __fish_brew_complete_arg 'update' -l force -d 'Always do a slower, full update check (even if unnecessary)'
+          __fish_brew_complete_arg 'update' -l force -d 'Accepted as a no-op; updates remain limited to Cask'
           __fish_brew_complete_arg 'update' -l help -d 'Show this message'
-          __fish_brew_complete_arg 'update' -l merge -d 'Use `git merge` to apply updates (rather than `git rebase`)'
           __fish_brew_complete_arg 'update' -l quiet -d 'Make some output more quiet'
           __fish_brew_complete_arg 'update' -l verbose -d 'Print the directories checked and `git` operations performed'
         COMPLETION
@@ -431,7 +423,9 @@ RSpec.describe Homebrew::Completions do
         expect(file).to match(/^function __fish_brew_complete_cmd/)
         expect(file).to match(/^__fish_brew_complete_cmd 'install' 'Install a formula or cask'$/)
         expect(file).to match(/^__fish_brew_complete_cmd 'missing' 'Check the given formula kegs for .*'$/)
-        expect(file).to match(/^__fish_brew_complete_cmd 'update' 'Fetch the newest version of Homebrew .*'$/)
+        update_completion = "__fish_brew_complete_cmd 'update' " \
+                            "'Update only the `homebrew/cask` tap from its upstream Git repository'"
+        expect(file).to include(update_completion)
       end
     end
   end

@@ -3,6 +3,7 @@
 require "search"
 require "descriptions"
 require "cmd/desc"
+require "cask/cask_loader"
 
 RSpec.describe Homebrew::Search do
   describe "#query_regexp" do
@@ -65,6 +66,35 @@ RSpec.describe Homebrew::Search do
     end
   end
 
+  describe "#search_formulae" do
+    it "filters formula names, aliases and fuzzy matches without a platform bottle" do
+      formula_name = "homebrew/core/query-formula"
+      alias_name = "homebrew/core/query-alias"
+      fuzzy_name = "user/tap/query-fuzzy"
+      formula = instance_double(Formula, full_name: formula_name, name: "query-formula",
+                                        bottle_tag?: true, valid_platform?: true, any_version_installed?: false)
+      alias_formula = instance_double(Formula, full_name: "homebrew/core/query-canonical", bottle_tag?: false,
+                                                        valid_platform?: true, any_version_installed?: false)
+      fuzzy_formula = instance_double(Formula, full_name: fuzzy_name, bottle_tag?: true,
+                                               valid_platform?: true, any_version_installed?: false)
+
+      allow(Formula).to receive_messages(full_names: [formula_name], alias_full_names: [alias_name],
+                                         fuzzy_search: [fuzzy_name])
+      allow(Formulary).to receive(:factory).with(formula_name).and_return(formula)
+      allow(Formulary).to receive(:factory).with(alias_name).and_return(alias_formula)
+      allow(Formulary).to receive(:factory).with(fuzzy_name).and_return(fuzzy_formula)
+
+      expect(described_class.search_formulae("query")).to eq([formula_name, fuzzy_name])
+    end
+
+    it "filters an exact tap-qualified formula without a platform bottle" do
+      formula = instance_double(Formula, name: "query-formula", bottle_tag?: false)
+      allow(Formulary).to receive(:factory).with("user/tap/query-formula").and_return(formula)
+
+      expect(described_class.search_formulae("user/tap/query-formula")).to be_empty
+    end
+  end
+
   describe "#search_descriptions" do
     let(:args) { Homebrew::Cmd::Desc.new(["min_arg_placeholder"]).args }
 
@@ -78,6 +108,7 @@ RSpec.describe Homebrew::Search do
       end
 
       before do
+        ENV.delete("HOMEBREW_NO_INSTALL_FROM_API")
         allow(Homebrew::API::Formula).to receive(:all_formulae).and_return(api_formulae)
         allow(Homebrew::API::Cask).to receive(:all_casks).and_return(api_casks)
       end
@@ -91,6 +122,38 @@ RSpec.describe Homebrew::Search do
         expect { described_class.search_descriptions(described_class.query_regexp("ball"), args) }
           .to output(/testball: \(Test Ball\) Some test/).to_stdout
           .and not_to_output(/testball: Some test/).to_stdout
+      end
+    end
+
+    context "without the API" do
+      let(:local_formula) do
+        instance_double(Formula, full_name: "homebrew/core/testball", desc: "Pinned Formula", bottle_tag?: true,
+                                valid_platform?: true)
+      end
+      let(:local_cask) do
+        instance_double(Cask::Cask, full_name: "homebrew/cask/testball", name: ["Local Cask"], desc: "Latest Cask")
+      end
+
+      before do
+        allow(Homebrew::EnvConfig).to receive_messages(no_install_from_api?: true, eval_all?: false)
+        allow(CoreTap.instance).to receive(:formula_names).and_return(["testball"])
+        allow(CoreCaskTap.instance).to receive(:cask_tokens).and_return(["testball"])
+        allow(Formulary).to receive(:factory).with("homebrew/core/testball").and_return(local_formula)
+        allow(Cask::CaskLoader).to receive(:load).with("homebrew/cask/testball").and_return(local_cask)
+      end
+
+      it "searches descriptions from the pinned Formula tap" do
+        formula_args = Homebrew::Cmd::Desc.new(["--formula", "min_arg_placeholder"]).args
+
+        expect { described_class.search_descriptions("pinned", formula_args) }
+          .to output(/testball: Pinned Formula/).to_stdout
+      end
+
+      it "searches descriptions from the local Cask tap" do
+        cask_args = Homebrew::Cmd::Desc.new(["--cask", "min_arg_placeholder"]).args
+
+        expect { described_class.search_descriptions("latest", cask_args) }
+          .to output(/testball: \(Local Cask\) Latest Cask/).to_stdout
       end
     end
   end

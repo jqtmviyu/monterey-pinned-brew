@@ -26,13 +26,23 @@ module Cask
 
     def deprecation_reason; end
 
+    def deprecation_replacement_cask; end
+
+    def deprecation_replacement_formula; end
+
     def disabled?; end
 
     def disable_date; end
 
     def disable_reason; end
 
+    def disable_replacement_cask; end
+
+    def disable_replacement_formula; end
+
     def homepage; end
+
+    def homepage_browsed; end
 
     def language; end
 
@@ -43,6 +53,12 @@ module Cask
     def livecheckable?; end
 
     def name; end
+
+    def no_autobump_message; end
+
+    def os; end
+
+    def rename; end
 
     def on_system_blocks_exist?; end
 

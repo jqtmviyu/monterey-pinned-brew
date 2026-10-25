@@ -9,16 +9,13 @@ module Homebrew
     class Update < AbstractCommand
       include ShellCommand
 
+      # 选项需与 cmd/update.sh 中的 homebrew-update 同步。
       cmd_args do
         description <<~EOS
-          Fetch the newest version of Homebrew and all formulae from GitHub using `git`(1) and perform any necessary migrations.
+          Update only the `homebrew/cask` tap from its upstream Git repository.
         EOS
-        switch "--merge",
-               description: "Use `git merge` to apply updates (rather than `git rebase`)."
-        switch "--auto-update",
-               description: "Run on auto-updates (e.g. before `brew install`). Skips some slower steps."
         switch "-f", "--force",
-               description: "Always do a slower, full update check (even if unnecessary)."
+               description: "Accepted as a no-op; updates remain limited to Cask."
         switch "-q", "--quiet",
                description: "Make some output more quiet."
         switch "-v", "--verbose",

@@ -15,9 +15,9 @@ module Homebrew
                      "or in a tap on this list.",
       },
       HOMEBREW_API_AUTO_UPDATE_SECS:             {
-        description: "Check Homebrew's API for new formulae or cask data every " \
-                     "`HOMEBREW_API_AUTO_UPDATE_SECS` seconds. Alternatively, disable API auto-update " \
-                     "checks entirely with `HOMEBREW_NO_AUTO_UPDATE`.",
+        description: "Revalidate cached Homebrew API responses every " \
+                     "`HOMEBREW_API_AUTO_UPDATE_SECS` seconds. Formulae and Cask definitions in this build are " \
+                     "loaded from local taps. Disable API cache revalidation with `HOMEBREW_NO_AUTO_UPDATE`.",
         default:     450,
       },
       HOMEBREW_API_DOMAIN:                       {
@@ -47,13 +47,6 @@ module Homebrew
                      "if the request to `HOMEBREW_ARTIFACT_DOMAIN` fails then it Homebrew will error rather than " \
                      "trying any other/default URLs.",
         boolean:     true,
-      },
-      HOMEBREW_AUTO_UPDATE_SECS:                 {
-        description:  "Run `brew update` once every `HOMEBREW_AUTO_UPDATE_SECS` seconds before some commands, " \
-                      "e.g. `brew install`, `brew upgrade` and `brew tap`. Alternatively, " \
-                      "disable auto-update entirely with `HOMEBREW_NO_AUTO_UPDATE`.",
-        default_text: "`86400` (24 hours), `3600` (1 hour) if a developer command has been run " \
-                      "or `300` (5 minutes) if `HOMEBREW_NO_INSTALL_FROM_API` is set.",
       },
       HOMEBREW_BAT:                              {
         description: "If set, use `bat` for the `brew cat` command.",
@@ -325,11 +318,8 @@ module Homebrew
         boolean:     true,
       },
       HOMEBREW_NO_AUTO_UPDATE:                   {
-        description: "If set, do not automatically update before running some commands, e.g. " \
-                     "`brew install`, `brew upgrade` and `brew tap`. Preferably, " \
-                     "run this less often by setting `HOMEBREW_AUTO_UPDATE_SECS` to a value higher than the " \
-                     "default. Note that setting this and e.g. tapping new taps may result in a broken  " \
-                     "configuration. Please ensure you always run `brew update` before reporting any issues.",
+        description: "If set, do not refresh cached Homebrew API responses. This build does not run " \
+                     "`brew update` automatically before other commands.",
         boolean:     true,
       },
       HOMEBREW_NO_BOOTSNAP:                      {

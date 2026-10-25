@@ -152,6 +152,26 @@ module Cask
       @manpagedir ||= HOMEBREW_PREFIX/"share/man"
     end
 
+    sig { returns(Pathname) }
+    def bash_completion
+      HOMEBREW_PREFIX/"etc/bash_completion.d"
+    end
+
+    sig { returns(Pathname) }
+    def zsh_completion
+      HOMEBREW_PREFIX/"share/zsh/site-functions"
+    end
+
+    sig { returns(Pathname) }
+    def fish_completion
+      HOMEBREW_PREFIX/"share/fish/vendor_completions.d"
+    end
+
+    sig { returns(Pathname) }
+    def pwsh_completion
+      HOMEBREW_PREFIX/"share/pwsh/completions"
+    end
+
     sig { returns(T::Array[String]) }
     def languages
       [

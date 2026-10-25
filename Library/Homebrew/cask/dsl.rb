@@ -19,6 +19,7 @@ require "cask/dsl/container"
 require "cask/dsl/depends_on"
 require "cask/dsl/postflight"
 require "cask/dsl/preflight"
+require "cask/dsl/rename"
 require "cask/dsl/uninstall_postflight"
 require "cask/dsl/uninstall_preflight"
 require "cask/dsl/version"
@@ -36,7 +37,12 @@ module Cask
       Artifact::App,
       Artifact::Artifact,
       Artifact::AudioUnitPlugin,
+      Artifact::BashCompletion,
       Artifact::Binary,
+      Artifact::CommandWrapper,
+      Artifact::FishCompletion,
+      Artifact::GeneratedCompletion,
+      Artifact::GeneratedScript,
       Artifact::Colorpicker,
       Artifact::Dictionary,
       Artifact::Font,
@@ -54,6 +60,8 @@ module Cask
       Artifact::Suite,
       Artifact::VstPlugin,
       Artifact::Vst3Plugin,
+      Artifact::PwshCompletion,
+      Artifact::ZshCompletion,
       Artifact::Uninstall,
       Artifact::Zap,
     ].freeze
@@ -63,6 +71,13 @@ module Cask
     ARTIFACT_BLOCK_CLASSES = [
       Artifact::PreflightBlock,
       Artifact::PostflightBlock,
+    ].freeze
+
+    INSTALL_STEP_ARTIFACT_CLASSES = [
+      Artifact::PreflightSteps,
+      Artifact::PostflightSteps,
+      Artifact::UninstallPreflightSteps,
+      Artifact::UninstallPostflightSteps,
     ].freeze
 
     DSL_METHODS = Set.new([
@@ -76,8 +91,11 @@ module Cask
       :desc,
       :depends_on,
       :homepage,
+      :homepage_browsed,
       :language,
       :name,
+      :os,
+      :rename,
       :sha256,
       :staged_path,
       :url,
@@ -87,26 +105,34 @@ module Cask
       :deprecated?,
       :deprecation_date,
       :deprecation_reason,
+      :deprecation_replacement_cask,
+      :deprecation_replacement_formula,
       :disable!,
       :disabled?,
       :disable_date,
       :disable_reason,
+      :disable_replacement_cask,
+      :disable_replacement_formula,
       :discontinued?, # TODO: remove once discontinued? is removed (4.5.0)
       :livecheck,
       :livecheckable?,
+      :no_autobump_message,
       :on_system_blocks_exist?,
       :on_system_block_min_os,
       :depends_on_set_in_block?,
       *ORDINARY_ARTIFACT_CLASSES.map(&:dsl_key),
       *ACTIVATABLE_ARTIFACT_CLASSES.map(&:dsl_key),
+      *INSTALL_STEP_ARTIFACT_CLASSES.map(&:dsl_key),
       *ARTIFACT_BLOCK_CLASSES.flat_map { |klass| [klass.dsl_key, klass.uninstall_dsl_key] },
     ]).freeze
 
     extend Attrable
-    include OnSystem::MacOSOnly
+    include OnSystem::MacOSAndLinux
 
     attr_reader :cask, :token, :deprecation_date, :deprecation_reason, :disable_date, :disable_reason,
-                :on_system_block_min_os
+                :deprecation_replacement_cask, :deprecation_replacement_formula,
+                :disable_replacement_cask, :disable_replacement_formula,
+                :homepage_browsed, :no_autobump_message, :on_system_block_min_os
 
     attr_predicate :deprecated?, :disabled?, :livecheckable?, :on_system_blocks_exist?, :depends_on_set_in_block?
 
@@ -176,8 +202,23 @@ module Cask
     # ```
     #
     # @api public
-    def homepage(homepage = nil)
-      set_unique_stanza(:homepage, homepage.nil?) { homepage }
+    def homepage(homepage = nil, browsed: nil)
+      raise CaskInvalidError.new(cask, "`browsed` requires a homepage URL") if homepage.nil? && browsed
+
+      set_unique_stanza(:homepage, homepage.nil?) do
+        @homepage_browsed = Date.parse(browsed) if browsed
+        homepage
+      end
+    end
+
+    def rename(from = nil, to = nil)
+      @rename ||= []
+      return @rename if from.nil? && to.nil?
+      raise CaskInvalidError.new(cask, "`rename` requires both a source and a destination") if from.nil? || to.nil?
+
+      @rename << DSL::Rename.new(from, to)
+    rescue ArgumentError => e
+      raise CaskInvalidError.new(cask, e)
     end
 
     def language(*args, default: false, &block)
@@ -312,11 +353,13 @@ module Cask
     # ```
     #
     # @api public
-    def sha256(arg = nil, arm: nil, intel: nil)
-      should_return = arg.nil? && arm.nil? && intel.nil?
+    def sha256(arg = nil, arm: nil, intel: nil, arm64_linux: nil, x86_64_linux: nil)
+      should_return = arg.nil? && arm.nil? && intel.nil? && arm64_linux.nil? && x86_64_linux.nil?
 
       set_unique_stanza(:sha256, should_return) do
-        @on_system_blocks_exist = true if arm.present? || intel.present?
+        if arm.present? || intel.present? || arm64_linux.present? || x86_64_linux.present?
+          @on_system_blocks_exist = true
+        end
 
         val = arg || on_arch_conditional(arm:, intel:)
         case val
@@ -349,14 +392,38 @@ module Cask
       end
     end
 
+    # Sets the cask's OS-specific strings.
+    #
+    # @api public
+    def os(macos: nil, linux: nil)
+      should_return = macos.nil? && linux.nil?
+
+      set_unique_stanza(:os, should_return) do
+        @on_system_blocks_exist = true
+        on_system_conditional(macos:, linux:)
+      end
+    end
+
     # Declare dependencies and requirements for a cask.
     #
     # NOTE: Multiple dependencies can be specified.
     #
     # @api public
-    def depends_on(**kwargs)
+    def depends_on(argument = nil, **kwargs)
       @depends_on ||= DSL::DependsOn.new
       @depends_on_set_in_block = true if @called_in_on_system_block
+
+      if argument == :macos
+        if kwargs.key?(:macos)
+          raise CaskInvalidError.new(cask,
+                                     "`depends_on :macos` cannot be combined with another macOS dependency")
+        end
+
+        kwargs[:macos] = :any
+      elsif argument
+        raise CaskInvalidError.new(cask, "invalid 'depends_on' value: #{argument.inspect}")
+      end
+
       return @depends_on if kwargs.empty?
 
       begin
@@ -422,6 +489,11 @@ module Cask
       set_unique_stanza(:auto_updates, auto_updates.nil?) { auto_updates }
     end
 
+    # Store maintenance metadata that does not affect Cask installation.
+    def no_autobump!(because:)
+      @no_autobump_message = because
+    end
+
     # Automatically fetch the latest version of a cask from changelogs.
     #
     # @api public
@@ -442,8 +514,13 @@ module Cask
     # NOTE: A warning will be shown when trying to install this cask.
     #
     # @api public
-    def deprecate!(date:, because:)
+    def deprecate!(date:, because:, replacement: nil, replacement_formula: nil, replacement_cask: nil)
+      replacements = [replacement, replacement_formula, replacement_cask].compact
+      raise CaskInvalidError.new(cask, "Only one Cask replacement can be specified") if replacements.length > 1
+
       @deprecation_date = Date.parse(date)
+      @deprecation_replacement_formula = replacement_formula.presence || replacement
+      @deprecation_replacement_cask = replacement_cask.presence || replacement
       return if @deprecation_date > Date.today
 
       @deprecation_reason = because
@@ -455,8 +532,13 @@ module Cask
     # NOTE: An error will be thrown when trying to install this cask.
     #
     # @api public
-    def disable!(date:, because:)
+    def disable!(date:, because:, replacement: nil, replacement_formula: nil, replacement_cask: nil)
+      replacements = [replacement, replacement_formula, replacement_cask].compact
+      raise CaskInvalidError.new(cask, "Only one Cask replacement can be specified") if replacements.length > 1
+
       @disable_date = Date.parse(date)
+      @disable_replacement_formula = replacement_formula.presence || replacement
+      @disable_replacement_cask = replacement_cask.presence || replacement
 
       if @disable_date > Date.today
         @deprecation_reason = because
@@ -484,6 +566,19 @@ module Cask
       end
     end
 
+    INSTALL_STEP_ARTIFACT_CLASSES.each do |klass|
+      define_method(klass.dsl_key) do |steps = nil, **kwargs, &block|
+        T.bind(self, DSL)
+        steps = if block
+          Homebrew::InstallSteps::DSL.build(default_base: :staged_path, default_source_base: :staged_path,
+                                            default_target_base: :staged_path, &block)
+        else
+          Homebrew::InstallSteps::DSL.normalise_steps([kwargs[:steps] || steps].flatten.compact)
+        end
+        artifacts.add(klass.new(cask, steps))
+      end
+    end
+
     ARTIFACT_BLOCK_CLASSES.each do |klass|
       [klass.dsl_key, klass.uninstall_dsl_key].each do |dsl_key|
         define_method(dsl_key) do |&block|
@@ -495,8 +590,9 @@ module Cask
 
     def method_missing(method, *)
       if method
-        Utils.method_missing_message(method, token)
-        nil
+        message = "Unexpected method '#{method}' called on Cask #{token}.\n"
+        message << Utils.error_message_with_suggestions
+        raise CaskUnreadableError.new(token, message)
       else
         super
       end

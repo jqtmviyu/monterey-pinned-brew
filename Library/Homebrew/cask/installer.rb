@@ -232,6 +232,8 @@ on_request: true)
         primary_container.extract_nestedly(to:, basename:, verbose: verbose?)
       end
 
+      @cask.rename.each { |rename| rename.perform_rename(to) }
+
       return unless quarantine?
       return unless Quarantine.available?
 
@@ -285,10 +287,11 @@ on_request: true)
     end
 
     def check_macos_requirements
-      return unless @cask.depends_on.macos
-      return if @cask.depends_on.macos.satisfied?
+      [@cask.depends_on.macos, @cask.depends_on.maximum_macos].compact.each do |requirement|
+        next if requirement.satisfied?
 
-      raise CaskError, @cask.depends_on.macos.message(type: :cask)
+        raise CaskError, requirement.message(type: :cask)
+      end
     end
 
     def check_arch_requirements

@@ -22,7 +22,18 @@ module Homebrew
 
       if args.formula? || both
         ohai "Formulae"
-        if eval_all
+        if Homebrew::EnvConfig.no_install_from_api?
+          formula_taps = eval_all ? Tap.installed.reject(&:core_cask_tap?) : [CoreTap.instance]
+          descriptions = formula_taps.flat_map do |tap|
+            tap.formula_names.filter_map do |name|
+              formula = Formulary.factory("#{tap}/#{name}")
+              [formula.full_name, formula.desc] if formula.bottle_tag? && formula.valid_platform?
+            rescue FormulaUnavailableError
+              nil
+            end
+          end.to_h
+          Descriptions.search(string_or_regex, search_type, descriptions, eval_all, cache_store_hash: true).print
+        elsif eval_all
           CacheStoreDatabase.use(:descriptions) do |db|
             cache_store = DescriptionCacheStore.new(db)
             Descriptions.search(string_or_regex, search_type, cache_store, eval_all).print
@@ -42,7 +53,20 @@ module Homebrew
       puts if both
 
       ohai "Casks"
-      if eval_all
+      if Homebrew::EnvConfig.no_install_from_api?
+        require "cask/cask_loader"
+
+        cask_taps = eval_all ? Tap.installed : [CoreCaskTap.instance]
+        descriptions = cask_taps.flat_map do |tap|
+          tap.cask_tokens.filter_map do |token|
+            cask = Cask::CaskLoader.load("#{tap}/#{token}")
+            [cask.full_name, [cask.name.join(", "), cask.desc]]
+          rescue Cask::CaskUnavailableError
+            nil
+          end
+        end.to_h
+        Descriptions.search(string_or_regex, search_type, descriptions, eval_all, cache_store_hash: true).print
+      elsif eval_all
         CacheStoreDatabase.use(:cask_descriptions) do |db|
           cache_store = CaskDescriptionCacheStore.new(db)
           Descriptions.search(string_or_regex, search_type, cache_store, eval_all).print
@@ -60,11 +84,15 @@ module Homebrew
 
     def self.search_formulae(string_or_regex)
       if string_or_regex.is_a?(String) && string_or_regex.match?(HOMEBREW_TAP_FORMULA_REGEX)
-        return begin
-          [Formulary.factory(string_or_regex).name]
+        matching_formula = begin
+          Formulary.factory(string_or_regex)
         rescue FormulaUnavailableError
-          []
+          nil
         end
+        return [] if matching_formula.nil?
+        return [matching_formula.name] if matching_formula.bottle_tag? && matching_formula.valid_platform?
+
+        return []
       end
 
       aliases = Formula.alias_full_names
@@ -81,10 +109,11 @@ module Homebrew
 
         # Ignore aliases from results when the full name was also found
         next if aliases.include?(name) && results.include?(canonical_full_name)
+        next if formula.nil? || !formula.bottle_tag?
 
-        if formula&.any_version_installed?
+        if formula.any_version_installed?
           pretty_installed(name)
-        elsif formula.nil? || formula.valid_platform?
+        elsif formula.valid_platform?
           name
         end
       end

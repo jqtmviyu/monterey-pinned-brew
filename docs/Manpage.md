@@ -1296,20 +1296,11 @@ Remove a tapped formula repository.
 
 ### `update`, `up` \[*`options`*\]
 
-Fetch the newest version of Homebrew and all formulae from GitHub using `git`(1)
-and perform any necessary migrations.
-
-`--merge`
-
-: Use `git merge` to apply updates (rather than `git rebase`).
-
-`--auto-update`
-
-: Run on auto-updates (e.g. before `brew install`). Skips some slower steps.
+Update only the `homebrew/cask` tap from its upstream Git repository.
 
 `-f`, `--force`
 
-: Always do a slower, full update check (even if unnecessary).
+: Accepted as a no-op; updates remain limited to Cask.
 
 `-v`, `--verbose`
 
@@ -1321,10 +1312,8 @@ and perform any necessary migrations.
 
 ### `update-reset` \[*`repository`* ...\]
 
-Fetch and reset Homebrew and all tap repositories (or any specified
-*`repository`*) using `git`(1) to their latest `origin/HEAD`.
-
-*Note:* this will destroy all your uncommitted or committed changes.
+Reset a specified non-protected tap repository to its latest `origin/HEAD`.
+Homebrew and the pinned `homebrew/core` tap cannot be reset.
 
 ### `upgrade` \[*`options`*\] \[*`installed_formula`*\|*`installed_cask`* ...\]
 

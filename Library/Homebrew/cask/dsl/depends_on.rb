@@ -13,6 +13,7 @@ module Cask
         :formula,
         :cask,
         :macos,
+        :maximum_macos,
         :arch,
       ]).freeze
 
@@ -23,7 +24,7 @@ module Cask
         arm64:  { type: :arm, bits: 64 },
       }.freeze
 
-      attr_reader :arch, :cask, :formula, :macos
+      attr_reader :arch, :cask, :formula, :macos, :maximum_macos
 
       def initialize
         super({})
@@ -55,7 +56,9 @@ module Cask
         first_arg = args.first&.to_s
 
         begin
-          @macos = if args.count > 1
+          @macos = if args == [:any]
+            MacOSRequirement.new([], comparator: ">=")
+          elsif args.count > 1
             MacOSRequirement.new([args], comparator: "==")
           elsif MacOSVersion::SYMBOLS.key?(args.first)
             MacOSRequirement.new([args.first], comparator: "==")
@@ -69,6 +72,17 @@ module Cask
         rescue MacOSVersion::Error, TypeError => e
           raise "invalid 'depends_on macos' value: #{e}"
         end
+      end
+
+      def maximum_macos=(*args)
+        raise "Only a single 'depends_on maximum_macos' is allowed." if defined?(@maximum_macos)
+        raise "invalid 'depends_on maximum_macos' value" unless args.one?
+
+        version = args.first
+        version = MacOSVersion::SYMBOLS.key(version.to_s) unless MacOSVersion::SYMBOLS.key?(version)
+        raise "invalid 'depends_on maximum_macos' value: #{args.first.inspect}" if version.nil?
+
+        @maximum_macos = MacOSRequirement.new([version], comparator: "<=")
       end
 
       def arch=(*args)

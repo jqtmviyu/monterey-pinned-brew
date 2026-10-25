@@ -22,4 +22,10 @@ RSpec.shared_examples Cask::DSL::Base do
   it "supports the appdir method" do
     expect(dsl.appdir).to eq(cask.appdir)
   end
+
+  it "raises a clear error for unknown methods" do
+    expect do
+      dsl.instance_eval { future_feature }
+    end.to raise_error(Cask::CaskUnreadableError, /Unexpected method 'future_feature' called during/)
+  end
 end

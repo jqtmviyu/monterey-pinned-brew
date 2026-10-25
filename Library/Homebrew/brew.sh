@@ -217,117 +217,6 @@ EOS
   fi
 }
 
-# NOTE: The members of the array in the second arg must not have spaces!
-check-array-membership() {
-  local item=$1
-  shift
-
-  if [[ " ${*} " == *" ${item} "* ]]
-  then
-    return 0
-  else
-    return 1
-  fi
-}
-
-# These variables are set from various Homebrew scripts.
-# shellcheck disable=SC2154
-auto-update() {
-  [[ -z "${HOMEBREW_HELP}" ]] || return
-  [[ -z "${HOMEBREW_NO_AUTO_UPDATE}" ]] || return
-  [[ -z "${HOMEBREW_AUTO_UPDATING}" ]] || return
-  [[ -z "${HOMEBREW_UPDATE_AUTO}" ]] || return
-  [[ -z "${HOMEBREW_AUTO_UPDATE_CHECKED}" ]] || return
-
-  # If we've checked for updates, we don't need to check again.
-  export HOMEBREW_AUTO_UPDATE_CHECKED="1"
-
-  if [[ -n "${HOMEBREW_AUTO_UPDATE_COMMAND}" ]]
-  then
-    export HOMEBREW_AUTO_UPDATING="1"
-
-    # Look for commands that may be referring to a formula/cask in a specific
-    # 3rd-party tap so they can be auto-updated more often (as they do not get
-    # their data from the API).
-    AUTO_UPDATE_TAP_COMMANDS=(
-      install
-      outdated
-      upgrade
-    )
-    if check-array-membership "${HOMEBREW_COMMAND}" "${AUTO_UPDATE_TAP_COMMANDS[@]}"
-    then
-      for arg in "$@"
-      do
-        if [[ "${arg}" == */*/* ]] && [[ "${arg}" != Homebrew/* ]] && [[ "${arg}" != homebrew/* ]]
-        then
-
-          HOMEBREW_AUTO_UPDATE_TAP="1"
-          break
-        fi
-      done
-    fi
-
-    if [[ -z "${HOMEBREW_AUTO_UPDATE_SECS}" ]]
-    then
-      if [[ -n "${HOMEBREW_NO_INSTALL_FROM_API}" || -n "${HOMEBREW_AUTO_UPDATE_TAP}" ]]
-      then
-        # 5 minutes
-        HOMEBREW_AUTO_UPDATE_SECS="300"
-      elif [[ -n "${HOMEBREW_DEV_CMD_RUN}" ]]
-      then
-        # 1 hour
-        HOMEBREW_AUTO_UPDATE_SECS="3600"
-      else
-        # 24 hours
-        HOMEBREW_AUTO_UPDATE_SECS="86400"
-      fi
-    fi
-
-    repo_fetch_heads=("${HOMEBREW_REPOSITORY}/.git/FETCH_HEAD")
-    # We might have done an auto-update recently, but not a core/cask clone auto-update.
-    # So we check the core/cask clone FETCH_HEAD too.
-    if [[ -n "${HOMEBREW_AUTO_UPDATE_CORE_TAP}" && -d "${HOMEBREW_CORE_REPOSITORY}/.git" ]]
-    then
-      repo_fetch_heads+=("${HOMEBREW_CORE_REPOSITORY}/.git/FETCH_HEAD")
-    fi
-    if [[ -n "${HOMEBREW_AUTO_UPDATE_CASK_TAP}" && -d "${HOMEBREW_CASK_REPOSITORY}/.git" ]]
-    then
-      repo_fetch_heads+=("${HOMEBREW_CASK_REPOSITORY}/.git/FETCH_HEAD")
-    fi
-
-    # Skip auto-update if all of the selected repositories have been checked in the
-    # last $HOMEBREW_AUTO_UPDATE_SECS.
-    needs_auto_update=
-    for repo_fetch_head in "${repo_fetch_heads[@]}"
-    do
-      if [[ ! -f "${repo_fetch_head}" ]] ||
-         [[ -z "$(find "${repo_fetch_head}" -type f -newermt "-${HOMEBREW_AUTO_UPDATE_SECS} seconds" 2>/dev/null)" ]]
-      then
-        needs_auto_update=1
-        break
-      fi
-    done
-    if [[ -z "${needs_auto_update}" ]]
-    then
-      return
-    fi
-
-    brew update --auto-update
-
-    unset HOMEBREW_AUTO_UPDATING
-    unset HOMEBREW_AUTO_UPDATE_TAP
-
-    # exec a new process to set any new environment variables.
-    exec "${HOMEBREW_BREW_FILE}" "$@"
-  fi
-
-  unset AUTO_UPDATE_COMMANDS
-  unset AUTO_UPDATE_CORE_TAP_COMMANDS
-  unset AUTO_UPDATE_CASK_TAP_COMMANDS
-  unset HOMEBREW_AUTO_UPDATE_CORE_TAP
-  unset HOMEBREW_AUTO_UPDATE_CASK_TAP
-}
-
 #####
 ##### Setup output so e.g. odie looks as nice as possible.
 #####
@@ -825,6 +714,11 @@ case "${HOMEBREW_COMMAND}" in
   tc) HOMEBREW_COMMAND="typecheck" ;;
 esac
 
+if [[ -z "${HOMEBREW_TESTS}" && "${HOMEBREW_COMMAND}" != "tests" ]]
+then
+  export HOMEBREW_NO_INSTALL_FROM_API="1"
+fi
+
 # Set HOMEBREW_DEV_CMD_RUN for users who have run a development command.
 # This makes them behave like HOMEBREW_DEVELOPERs for brew update.
 if [[ -z "${HOMEBREW_DEVELOPER}" ]]
@@ -838,51 +732,6 @@ then
 
   # Don't allow non-developers to customise Ruby warnings.
   unset HOMEBREW_RUBY_WARNINGS
-fi
-
-unset HOMEBREW_AUTO_UPDATE_COMMAND
-
-# Check for commands that should call `brew update --auto-update` first.
-AUTO_UPDATE_COMMANDS=(
-  install
-  outdated
-  upgrade
-  bundle
-  release
-)
-if check-array-membership "${HOMEBREW_COMMAND}" "${AUTO_UPDATE_COMMANDS[@]}" ||
-   [[ "${HOMEBREW_COMMAND}" == "tap" && "${HOMEBREW_ARG_COUNT}" -gt 1 ]]
-then
-  export HOMEBREW_AUTO_UPDATE_COMMAND="1"
-fi
-
-# Check for commands that should auto-update the homebrew-core tap.
-AUTO_UPDATE_CORE_TAP_COMMANDS=(
-  bump
-  bump-formula-pr
-)
-if check-array-membership "${HOMEBREW_COMMAND}" "${AUTO_UPDATE_CORE_TAP_COMMANDS[@]}"
-then
-  export HOMEBREW_AUTO_UPDATE_COMMAND="1"
-  export HOMEBREW_AUTO_UPDATE_CORE_TAP="1"
-elif [[ -z "${HOMEBREW_AUTO_UPDATING}" ]]
-then
-  unset HOMEBREW_AUTO_UPDATE_CORE_TAP
-fi
-
-# Check for commands that should auto-update the homebrew-cask tap.
-AUTO_UPDATE_CASK_TAP_COMMANDS=(
-  bump
-  bump-cask-pr
-  bump-unversioned-casks
-)
-if check-array-membership "${HOMEBREW_COMMAND}" "${AUTO_UPDATE_CASK_TAP_COMMANDS[@]}"
-then
-  export HOMEBREW_AUTO_UPDATE_COMMAND="1"
-  export HOMEBREW_AUTO_UPDATE_CASK_TAP="1"
-elif [[ -z "${HOMEBREW_AUTO_UPDATING}" ]]
-then
-  unset HOMEBREW_AUTO_UPDATE_CASK_TAP
 fi
 
 if [[ -z "${HOMEBREW_RUBY_WARNINGS}" ]]
@@ -998,7 +847,6 @@ then
   source "${HOMEBREW_BASH_COMMAND}"
 
   {
-    auto-update "$@"
     "homebrew-${HOMEBREW_COMMAND}" "$@"
     exit $?
   }
@@ -1012,7 +860,6 @@ else
   # HOMEBREW_RUBY_PATH set by utils/ruby.sh
   # shellcheck disable=SC2154
   {
-    auto-update "$@"
     exec "${HOMEBREW_RUBY_PATH}" "${HOMEBREW_RUBY_WARNINGS}" "${HOMEBREW_RUBY_DISABLE_OPTIONS}" \
       "${HOMEBREW_LIBRARY}/Homebrew/brew.rb" "$@"
   }

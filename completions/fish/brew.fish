@@ -95,7 +95,7 @@ end
 
 
 function __fish_brew_suggest_formulae_outdated -d "List of outdated formulae with the information about potential upgrade"
-    HOMEBREW_NO_AUTO_UPDATE=1 brew outdated --formula --verbose 2>/dev/null \
+    brew outdated --formula --verbose 2>/dev/null \
         # replace first space with tab to make the following a description in the completions list:
         | string replace -r '\s' '\t'
 end
@@ -121,7 +121,7 @@ function __fish_brew_suggest_casks_installed -d "Lists installed casks"
 end
 
 function __fish_brew_suggest_casks_outdated -d "Lists outdated casks with the information about potential upgrade"
-    HOMEBREW_NO_AUTO_UPDATE=1 brew outdated --cask --verbose 2>/dev/null \
+    brew outdated --cask --verbose 2>/dev/null \
         # replace first space with tab to make the following a description in the completions list:
         | string replace -r '\s' '\t'
 end
@@ -1663,22 +1663,18 @@ __fish_brew_complete_arg 'untap' -l verbose -d 'Make some output more verbose'
 __fish_brew_complete_arg 'untap' -a '(__fish_brew_suggest_taps_installed)'
 
 
-__fish_brew_complete_cmd 'up' 'Fetch the newest version of Homebrew and all formulae from GitHub using `git`(1) and perform any necessary migrations'
-__fish_brew_complete_arg 'up' -l auto-update -d 'Run on auto-updates (e.g. before `brew install`). Skips some slower steps'
+__fish_brew_complete_cmd 'up' 'Update only the `homebrew/cask` tap from its upstream Git repository'
 __fish_brew_complete_arg 'up' -l debug -d 'Display a trace of all shell commands as they are executed'
-__fish_brew_complete_arg 'up' -l force -d 'Always do a slower, full update check (even if unnecessary)'
+__fish_brew_complete_arg 'up' -l force -d 'Accepted as a no-op; updates remain limited to Cask'
 __fish_brew_complete_arg 'up' -l help -d 'Show this message'
-__fish_brew_complete_arg 'up' -l merge -d 'Use `git merge` to apply updates (rather than `git rebase`)'
 __fish_brew_complete_arg 'up' -l quiet -d 'Make some output more quiet'
 __fish_brew_complete_arg 'up' -l verbose -d 'Print the directories checked and `git` operations performed'
 
 
-__fish_brew_complete_cmd 'update' 'Fetch the newest version of Homebrew and all formulae from GitHub using `git`(1) and perform any necessary migrations'
-__fish_brew_complete_arg 'update' -l auto-update -d 'Run on auto-updates (e.g. before `brew install`). Skips some slower steps'
+__fish_brew_complete_cmd 'update' 'Update only the `homebrew/cask` tap from its upstream Git repository'
 __fish_brew_complete_arg 'update' -l debug -d 'Display a trace of all shell commands as they are executed'
-__fish_brew_complete_arg 'update' -l force -d 'Always do a slower, full update check (even if unnecessary)'
+__fish_brew_complete_arg 'update' -l force -d 'Accepted as a no-op; updates remain limited to Cask'
 __fish_brew_complete_arg 'update' -l help -d 'Show this message'
-__fish_brew_complete_arg 'update' -l merge -d 'Use `git merge` to apply updates (rather than `git rebase`)'
 __fish_brew_complete_arg 'update' -l quiet -d 'Make some output more quiet'
 __fish_brew_complete_arg 'update' -l verbose -d 'Print the directories checked and `git` operations performed'
 
@@ -1722,7 +1718,7 @@ __fish_brew_complete_arg 'update-report' -l quiet -d 'Make some output more quie
 __fish_brew_complete_arg 'update-report' -l verbose -d 'Make some output more verbose'
 
 
-__fish_brew_complete_cmd 'update-reset' 'Fetch and reset Homebrew and all tap repositories (or any specified repository) using `git`(1) to their latest `origin/HEAD`'
+__fish_brew_complete_cmd 'update-reset' 'Reset a specified non-protected tap repository to its latest `origin/HEAD`'
 __fish_brew_complete_arg 'update-reset' -l debug -d 'Display any debugging information'
 __fish_brew_complete_arg 'update-reset' -l help -d 'Show this message'
 __fish_brew_complete_arg 'update-reset' -l quiet -d 'Make some output more quiet'

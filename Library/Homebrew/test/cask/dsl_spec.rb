@@ -19,25 +19,11 @@ RSpec.describe Cask::DSL, :cask do
       end
     end
 
-    it "prints an error that it has encountered an unexpected method" do
-      expected = Regexp.compile(<<~EOS.lines.map(&:chomp).join)
-        (?m)
-        Error:
-        .*
-        Unexpected method 'future_feature' called on Cask unexpected-method-cask\\.
-        .*
-        https://github.com/Homebrew/homebrew-cask#reporting-bugs
-      EOS
-
-      expect do
-        expect { attempt_unknown_method }.not_to output.to_stdout
-      end.to output(expected).to_stderr
-    end
-
-    it "simply warns, instead of throwing an exception" do
+    it "raises a clear error and stops loading the cask" do
       expect do
         attempt_unknown_method
-      end.not_to raise_error
+      end.to raise_error(Cask::CaskUnreadableError,
+                         /Unexpected method 'future_feature' called on Cask unexpected-method-cask/)
     end
   end
 
@@ -124,6 +110,18 @@ RSpec.describe Cask::DSL, :cask do
       end
 
       expect(cask.sha256).to eq("imasha2")
+    end
+
+    it "accepts Linux checksums alongside macOS checksums" do
+      allow(Hardware::CPU).to receive(:type).and_return(:intel)
+      cask = Cask::Cask.new("linux-checksum-cask") do
+        sha256 arm:          "arm-checksum",
+               intel:        "intel-checksum",
+               arm64_linux:  "arm-linux-checksum",
+               x86_64_linux: "intel-linux-checksum"
+      end
+
+      expect(cask.sha256).to eq("intel-checksum")
     end
 
     context "with a different arm and intel checksum" do
@@ -319,6 +317,17 @@ RSpec.describe Cask::DSL, :cask do
   describe "homepage stanza" do
     let(:token) { "invalid-two-homepage" }
 
+    it "accepts the browsed date metadata" do
+      cask = Cask::Cask.new("browsed-homepage-cask") do
+        homepage "https://example.com/", browsed: "2026-07-26"
+      end
+
+      expect([cask.homepage, cask.homepage_browsed]).to eq([
+        "https://example.com/",
+        Date.new(2026, 7, 26),
+      ])
+    end
+
     it "prevents defining multiple homepages" do
       expect { cask }.to raise_error(Cask::CaskInvalidError, /'homepage' stanza may only appear once/)
     end
@@ -364,8 +373,79 @@ RSpec.describe Cask::DSL, :cask do
     end
   end
 
+  describe "os stanza" do
+    let(:cask) do
+      Cask::Cask.new("os-cask") do
+        os macos: "darwin", linux: "tux"
+      end
+    end
+
+    it "returns the value for macOS" do
+      value = Homebrew::SimulateSystem.with(os: :monterey) do
+        cask.refresh
+        cask.os
+      end
+
+      expect(value).to eq("darwin")
+    end
+
+    it "returns the value for Linux" do
+      value = Homebrew::SimulateSystem.with(os: :linux) do
+        cask.refresh
+        cask.os
+      end
+
+      expect(value).to eq("tux")
+    end
+
+    it "skips Linux-specific blocks on macOS" do
+      expect do
+        Homebrew::SimulateSystem.with(os: :monterey) do
+          Cask::Cask.new("linux-cask") do
+            on_linux do
+              desc "Linux application"
+            end
+          end
+        end
+      end.not_to output.to_stderr
+    end
+
+    it "skips newer macOS blocks on Monterey" do
+      expect do
+        Homebrew::SimulateSystem.with(os: :monterey) do
+          Cask::Cask.new("future-macos-cask") do
+            on_tahoe do
+              desc "Tahoe application"
+            end
+          end
+        end
+      end.not_to output.to_stderr
+    end
+  end
+
   describe "depends_on stanza" do
     let(:token) { "invalid-depends-on-key" }
+
+    it "accepts the macOS dependency shorthand" do
+      cask = Cask::Cask.new("macos-dependency-cask") do
+        depends_on :macos
+      end
+
+      expect(cask.depends_on.macos).not_to be_nil
+    end
+
+    it "accepts an upper macOS version boundary" do
+      cask = Cask::Cask.new("maximum-macos-cask") do
+        depends_on maximum_macos: :sonoma
+      end
+
+      requirement = cask.depends_on.maximum_macos
+      supported = [MacOSVersion.new("12"), MacOSVersion.new("15")].map do |version|
+        requirement.allows?(version)
+      end
+
+      expect(supported).to eq([true, false])
+    end
 
     it "refuses to load with an invalid depends_on key" do
       expect { cask }.to raise_error(Cask::CaskInvalidError)
@@ -525,6 +605,46 @@ RSpec.describe Cask::DSL, :cask do
     end
   end
 
+  describe "rename stanza" do
+    it "stores source and destination paths" do
+      cask = Cask::Cask.new("renamed-cask") do
+        rename "Julia-*.app", "Julia.app"
+      end
+
+      expect(cask.rename.map(&:pairs)).to eq([{ from: "Julia-*.app", to: "Julia.app" }])
+    end
+  end
+
+  describe "replacement metadata" do
+    it "accepts a replacement cask in deprecate!" do
+      cask = Cask::Cask.new("deprecated-cask") do
+        deprecate! date: "2099-01-01", because: :discontinued, replacement_cask: "replacement"
+      end
+
+      expect(cask.deprecation_replacement_cask).to eq("replacement")
+    end
+
+    it "accepts a replacement cask in disable!" do
+      cask = Cask::Cask.new("disabled-cask") do
+        disable! date: "2099-01-01", because: :discontinued, replacement_cask: "replacement"
+      end
+
+      expect(cask.disable_replacement_cask).to eq("replacement")
+    end
+  end
+
+  describe "no_autobump! stanza" do
+    let(:cask) do
+      Cask::Cask.new("no-autobump-cask") do
+        no_autobump! because: :bumped_by_upstream
+      end
+    end
+
+    it "stores the maintenance reason" do
+      expect(cask.no_autobump_message).to eq(:bumped_by_upstream)
+    end
+  end
+
   describe "auto_updates stanza" do
     let(:token) { "auto-updates" }
 
@@ -561,20 +681,29 @@ RSpec.describe Cask::DSL, :cask do
         postflight do
           next
         end
+        postflight_steps { write_file "postflight.txt", "postflight" }
+        uninstall_postflight_steps { warn "uninstall complete" }
+        uninstall_preflight_steps { warn "uninstall starting" }
 
         preflight do
           next
         end
+        preflight_steps { write_file "preflight.txt", "preflight" }
 
         binary "binary"
-
+        generate_completions_from_executable "binary", shells: [:bash]
         app "App.app"
       end
 
       expect(cask.artifacts.map { |artifact| artifact.class.dsl_key }).to eq [
+        :preflight_steps,
+        :uninstall_preflight_steps,
         :preflight,
         :app,
         :binary,
+        :generate_completions_from_executable,
+        :postflight_steps,
+        :uninstall_postflight_steps,
         :postflight,
       ]
     end

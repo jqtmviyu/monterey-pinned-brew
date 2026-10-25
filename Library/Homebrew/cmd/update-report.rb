@@ -47,40 +47,6 @@ module Homebrew
       end
 
       def output_update_report
-        # Run `brew update` (again) if we've got a linuxbrew-core CoreTap
-        if CoreTap.instance.installed? && CoreTap.instance.linuxbrew_core? &&
-           ENV["HOMEBREW_LINUXBREW_CORE_MIGRATION"].blank?
-          ohai "Re-running `brew update` for linuxbrew-core migration"
-
-          if Homebrew::EnvConfig.core_git_remote != HOMEBREW_CORE_DEFAULT_GIT_REMOTE
-            opoo <<~EOS
-              HOMEBREW_CORE_GIT_REMOTE was set: #{Homebrew::EnvConfig.core_git_remote}.
-              It has been unset for the migration.
-              You may need to change this from a linuxbrew-core mirror to a homebrew-core one.
-
-            EOS
-          end
-          ENV.delete("HOMEBREW_CORE_GIT_REMOTE")
-
-          if Homebrew::EnvConfig.bottle_domain != HOMEBREW_BOTTLE_DEFAULT_DOMAIN
-            opoo <<~EOS
-              HOMEBREW_BOTTLE_DOMAIN was set: #{Homebrew::EnvConfig.bottle_domain}.
-              It has been unset for the migration.
-              You may need to change this from a Linuxbrew package mirror to a Homebrew one.
-
-            EOS
-          end
-          ENV.delete("HOMEBREW_BOTTLE_DOMAIN")
-
-          ENV["HOMEBREW_LINUXBREW_CORE_MIGRATION"] = "1"
-          FileUtils.rm_f HOMEBREW_LOCKS/"update"
-
-          update_args = []
-          update_args << "--auto-update" if args.auto_update?
-          update_args << "--force" if args.force?
-          exec HOMEBREW_BREW_FILE, "update", *update_args
-        end
-
         if ENV["HOMEBREW_ADDITIONAL_GOOGLE_ANALYTICS_ID"].present?
           opoo "HOMEBREW_ADDITIONAL_GOOGLE_ANALYTICS_ID is now a no-op so can be unset."
           puts "All Homebrew Google Analytics code and data was destroyed."
@@ -304,39 +270,10 @@ module Homebrew
       def tap_or_untap_core_taps_if_necessary
         return if ENV["HOMEBREW_UPDATE_TEST"]
 
-        if Homebrew::EnvConfig.no_install_from_api?
-          return if Homebrew::EnvConfig.automatically_set_no_install_from_api?
+        core_tap = CoreTap.instance
+        odie "homebrew/core is not installed; run `brew tap --force homebrew/core` first." unless core_tap.installed?
 
-          core_tap = CoreTap.instance
-          return if core_tap.installed?
-
-          core_tap.ensure_installed!
-          revision = CoreTap.instance.git_head
-          ENV["HOMEBREW_UPDATE_BEFORE_HOMEBREW_HOMEBREW_CORE"] = revision
-          ENV["HOMEBREW_UPDATE_AFTER_HOMEBREW_HOMEBREW_CORE"] = revision
-        else
-          return if Homebrew::EnvConfig.developer? || ENV["HOMEBREW_DEV_CMD_RUN"]
-          return if ENV["HOMEBREW_GITHUB_HOSTED_RUNNER"] || ENV["GITHUB_ACTIONS_HOMEBREW_SELF_HOSTED"]
-          return if (HOMEBREW_PREFIX/".homebrewdocker").exist?
-
-          tap_output_header_printed = T.let(false, T::Boolean)
-          [CoreTap.instance, CoreCaskTap.instance].each do |tap|
-            next unless tap.installed?
-
-            if tap.git_branch == "master" &&
-               (Date.parse(T.must(tap.git_repository.last_commit_date)) <= Date.today.prev_month)
-              ohai "#{tap.name} is old and unneeded, untapping to save space..."
-              tap.uninstall
-            else
-              unless tap_output_header_printed
-                puts "Installing from the API is now the default behaviour!"
-                puts "You can save space and time by running:"
-                tap_output_header_printed = true
-              end
-              puts "  brew untap #{tap.name}"
-            end
-          end
-        end
+        core_tap.ensure_installed!
       end
 
       def link_completions_manpages_and_docs(repository = HOMEBREW_REPOSITORY)

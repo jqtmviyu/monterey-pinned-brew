@@ -27,8 +27,9 @@ module Cask
         if method
           underscored_class = T.must(self.class.name).gsub(/([[:lower:]])([[:upper:]][[:lower:]])/, '\1_\2').downcase
           section = underscored_class.split("::").last
-          Utils.method_missing_message(method, @cask.to_s, section)
-          nil
+          message = "Unexpected method '#{method}' called during #{section} on Cask #{@cask.token}.\n"
+          message << Utils.error_message_with_suggestions
+          raise CaskUnreadableError.new(@cask.token, message)
         else
           super
         end

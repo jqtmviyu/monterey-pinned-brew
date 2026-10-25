@@ -2,7 +2,11 @@
 # frozen_string_literal: true
 
 require "attrable"
+require "digest"
 require "extend/object/deep_dup"
+require "json"
+require "sandbox"
+require "tmpdir"
 
 module Cask
   module Artifact
@@ -57,10 +61,13 @@ module Cask
         return 0 if instance_of?(other.class)
 
         @@sort_order ||= [ # rubocop:disable Style/ClassVars
+          PreflightSteps,
+          UninstallPreflightSteps,
           PreflightBlock,
           # The `uninstall` stanza should be run first, as it may
           # depend on other artifacts still being installed.
           Uninstall,
+          GeneratedScript,
           Installer,
           # `pkg` should be run before `binary`, so
           # targets are created prior to linking.
@@ -86,8 +93,11 @@ module Cask
             Vst3Plugin,
             ScreenSaver,
           ],
-          Binary,
+          [Binary, CommandWrapper, BashCompletion, FishCompletion, ZshCompletion, PwshCompletion],
+          GeneratedCompletion,
           Manpage,
+          PostflightSteps,
+          UninstallPostflightSteps,
           PostflightBlock,
           Zap,
         ].each_with_index.flat_map { |classes, i| Array(classes).map { |c| [c, i] } }.to_h
@@ -145,6 +155,43 @@ module Cask
 
       def config
         cask.config
+      end
+
+      sig { params(network_access_allowed: T::Boolean).returns(T.nilable(Sandbox)) }
+      def cask_sandbox(network_access_allowed: false)
+        return unless Sandbox.available?
+
+        Sandbox.new.tap do |sandbox|
+          sandbox.allow_write_temp_and_cache
+          sandbox.deny_write_homebrew_repository
+          sandbox.deny_all_network unless network_access_allowed
+        end
+      end
+
+      sig { params(sandbox: Sandbox, payload: T::Hash[String, T.untyped]).void }
+      def run_cask_sandbox(sandbox, payload)
+        sandbox_root = HOMEBREW_PREFIX/"var/homebrew/sandbox"
+        sandbox_root.mkpath
+        Dir.mktmpdir("cask-", sandbox_root) do |temporary_directory|
+          temporary_path = Pathname(temporary_directory)
+          home = temporary_path/"home"
+          home.mkpath
+          sandbox.allow_write_path home
+          payload_json = JSON.generate(payload)
+          payload_path = temporary_path/"payload.json"
+          payload_path.write(payload_json, mode: "wx")
+
+          sandbox.run(
+            "/usr/bin/env",
+            "HOME=#{home}",
+            "nice",
+            *HOMEBREW_RUBY_EXEC_ARGS,
+            "-I", $LOAD_PATH.join(File::PATH_SEPARATOR),
+            "--", HOMEBREW_LIBRARY_PATH/"cask_artifact.rb",
+            payload_path,
+            Digest::SHA256.hexdigest(payload_json)
+          )
+        end
       end
 
       sig { returns(String) }

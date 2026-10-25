@@ -84,6 +84,61 @@ RSpec.describe FormulaInstaller do
   end
 
   describe "#check_install_sanity" do
+    it "rejects source builds during bottle-only installs" do
+      formula = TestballBottle.new
+      installer = described_class.new(
+        formula,
+        force_bottle:               true,
+        build_from_source_formulae: [formula.full_name],
+      )
+      allow(installer).to receive(:pour_bottle?).and_return(true)
+
+      expect { installer.check_install_sanity }
+        .to raise_error(CannotInstallFormulaError, /--build-from-source/)
+    end
+
+    it "rejects source-built dependencies during bottle-only installs" do
+      bottled_formula = TestballBottle.new
+      dependency_formula = formula("homebrew-test-source-dependency") do
+        url "file:///test"
+        version "1.0"
+      end
+      stub_formula_loader dependency_formula
+      dependency = Dependency.new(dependency_formula.full_name)
+      installer = described_class.new(
+        bottled_formula,
+        force_bottle:               true,
+        build_from_source_formulae: [dependency_formula.full_name],
+      )
+      allow(installer).to receive_messages(pour_bottle?: true, compute_dependencies: [[dependency, Options.new]])
+
+      expect { installer.check_install_sanity }
+        .to raise_error(CannotInstallFormulaError, /--build-from-source/)
+    end
+
+    it "checks dependency bottles before installing a bottle-only formula" do
+      bottled_formula = TestballBottle.new
+      dependency_formula = formula("homebrew-test-unbottled-dependency") do
+        url "file:///test"
+        version "1.0"
+      end
+      stub_formula_loader dependency_formula
+      dependency = Dependency.new(dependency_formula.full_name)
+      installer = described_class.new(bottled_formula, force_bottle: true)
+      allow(installer).to receive_messages(pour_bottle?: true, compute_dependencies: [[dependency, Options.new]])
+
+      expect { installer.check_install_sanity }
+        .to raise_error(UnbottledError, /#{dependency_formula.full_name}/)
+    end
+
+    it "requires a compatible bottle for a normal install" do
+      formula = Testball.new
+      installer = described_class.new(formula, ignore_deps: true)
+      ENV.delete("HOMEBREW_TESTS")
+
+      expect { installer.check_install_sanity }.to raise_error(UnbottledError, /#{formula.full_name}/)
+    end
+
     it "raises on direct cyclic dependency" do
       ENV["HOMEBREW_DEVELOPER"] = "1"
 
