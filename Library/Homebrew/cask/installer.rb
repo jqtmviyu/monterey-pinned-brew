@@ -451,16 +451,18 @@ on_request: true)
 
     def backup
       @cask.staged_path.rename backup_path
-      @cask.metadata_versioned_path.rename backup_metadata_path
+      @cask.metadata_versioned_path.rename backup_metadata_path if @cask.metadata_versioned_path.directory?
     end
 
     def restore_backup
-      return if !backup_path.directory? || !backup_metadata_path.directory?
+      if backup_path.directory?
+        @cask.staged_path.rmtree if @cask.staged_path.exist?
+        backup_path.rename @cask.staged_path
+      end
 
-      @cask.staged_path.rmtree if @cask.staged_path.exist?
+      return unless backup_metadata_path.directory?
+
       @cask.metadata_versioned_path.rmtree if @cask.metadata_versioned_path.exist?
-
-      backup_path.rename @cask.staged_path
       backup_metadata_path.rename @cask.metadata_versioned_path
     end
 

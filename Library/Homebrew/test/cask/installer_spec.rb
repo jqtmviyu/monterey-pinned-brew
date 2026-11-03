@@ -249,6 +249,30 @@ RSpec.describe Cask::Installer, :cask do
     end
   end
 
+  describe "#start_upgrade" do
+    it "backs up and restores a Cask without versioned metadata" do
+      cask = Cask::Cask.new("no-version")
+      staged_path = cask.staged_path
+      staged_path.mkpath
+      marker = staged_path/"marker"
+      marker.write("staged")
+
+      installer = described_class.new(cask)
+      allow(installer).to receive(:uninstall_artifacts)
+
+      installer.start_upgrade(successor: nil)
+
+      expect(installer.backup_path).to be_a_directory
+      expect(installer.backup_metadata_path).not_to exist
+
+      installer.restore_backup
+
+      expect(staged_path).to be_a_directory
+      expect(marker).to be_a_file
+      expect(cask.metadata_versioned_path).not_to exist
+    end
+  end
+
   describe "uninstall" do
     it "fully uninstalls a Cask" do
       caffeine = Cask::CaskLoader.load(cask_path("local-caffeine"))
