@@ -136,7 +136,15 @@ module Cask
         @config = config
 
         if path.extname == ".json"
-          return FromAPILoader.new(token, from_json: JSON.parse(@content), path:).load(config:)
+          json_cask = JSON.parse(@content)
+          if path.to_s.start_with?("#{Caskroom.path}/") && json_cask["artifacts"].nil?
+            # 空快照没有卸载信息，改用安装记录对应 tap 中的 Cask 定义。
+            installed_tap = Cask.new(token).tab.tap
+            cask_ref = installed_tap ? "#{installed_tap}/#{token}" : token
+            return CaskLoader.load(cask_ref, config:)
+          end
+
+          return FromAPILoader.new(token, from_json: json_cask, path:).load(config:)
         end
 
         begin
